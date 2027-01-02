@@ -379,40 +379,110 @@ export function adoptPet(request: GatewayRequest, slug: string, fallback: string
 }
 
 /**
+ * The gallery a `/pet` command answers from, without waiting on the petdex
+ * manifest: the cached gallery when the picker has loaded, else one `localOnly`
+ * `pet.gallery` read. null when nothing came back, or when the focused chat
+ * moved to another agent while the read was pending — a snapshot for the old
+ * agent must not drive a `pet.select` on the new one (`stillShown`, same as the
+ * picker's own loads).
+ *
+ * Never written to `$petGallery`: this is a command snapshot, not the full
+ * catalog. Storing it would leave `$petGalleryStatus` at 'ready' with no
+ * petdex rows, and `loadPetGallery` skips its manifest fetch for a ready
+ * cache — a cold `/pet notapet` would then hide the catalog from `/pet list`.
+ */
+async function commandGallery(request: GatewayRequest, fallback: string): Promise<PetGallery | null> {
+  const cached = $petGallery.get()
+
+  if (cached) {
+    return cached
+  }
+
+  const owner = petProfile()
+
+  try {
+    // `localOnly` skips *waiting* on the manifest; the gateway still prefetches
+    // it in the background (`tui_gateway/methods_session.py`).
+    const local = await petRpc<PetGallery>(request, 'pet.gallery', { localOnly: true }, owner)
+
+    return stillShown(owner) ? (local ?? null) : null
+  } catch (e) {
+    if (!stillShown(owner)) {
+      return null
+    }
+
+    if (isMissingRpcMethod(e)) {
+      $petGalleryStatus.set('stale')
+    } else {
+      $petGalleryError.set(e instanceof Error ? e.message : fallback)
+    }
+
+    return null
+  }
+}
+
+/**
+ * Look up a pet by slug for `/pet <slug>`. Unknown slugs answer null so the
+ * caller renders the "unknown pet" line — no `pet.select`, no download.
+ */
+export async function findKnownGalleryPet(
+  request: GatewayRequest,
+  slug: string,
+  fallback: string
+): Promise<GalleryPet | null> {
+  const needle = slug.trim().toLowerCase()
+
+  if (!needle) {
+    return null
+  }
+
+  const gallery = await commandGallery(request, fallback)
+
+  return gallery?.pets.find(p => p.slug.toLowerCase() === needle) ?? null
+}
+
+/**
  * Turn the floating mascot on/off. On enable, activates the current pet (or the
  * first installed one). Returns false without firing if there's nothing to show.
  */
-export function setPetEnabled(
+export async function setPetEnabled(
   request: GatewayRequest,
   on: boolean,
   copy: { noneAvailable: string; fallback: string }
 ): Promise<boolean> {
   const gallery = $petGallery.get()
 
-  if (!on && !(gallery?.enabled ?? false)) {
-    return Promise.resolve(true)
-  }
+  if (!on) {
+    // A cold start has no picker gallery yet; `pet.info` still knows whether a pet is out.
+    const currentlyEnabled = gallery ? gallery.enabled : $petInfo.get().enabled
 
-  let slug = gallery?.active || ''
-
-  if (on) {
-    slug = slug || gallery?.pets.find(p => p.installed)?.slug || ''
-
-    if (!slug) {
-      $petGalleryError.set(copy.noneAvailable)
-
-      return Promise.resolve(false)
+    if (!currentlyEnabled) {
+      return true
     }
-  }
 
-  return mutate(on ? TOGGLE_ON : TOGGLE_OFF, copy.fallback, request, async () => {
-    if (on) {
-      await petRpc(request, 'pet.select', { slug })
-    } else {
+    return mutate(TOGGLE_OFF, copy.fallback, request, async () => {
       await petRpc(request, 'pet.disable')
-    }
+      patchGallery(g => ({ ...g, enabled: false }))
+    })
+  }
 
-    patchGallery(g => ({ ...g, enabled: on, active: on ? slug : g.active }))
+  const resolved = gallery ?? (await commandGallery(request, copy.fallback))
+
+  if (!resolved) {
+    return false
+  }
+
+  const slug = resolved.active || resolved.pets.find(p => p.installed)?.slug || ''
+
+  if (!slug) {
+    $petGalleryError.set(copy.noneAvailable)
+
+    return false
+  }
+
+  return mutate(TOGGLE_ON, copy.fallback, request, async () => {
+    await petRpc(request, 'pet.select', { slug })
+    patchGallery(g => ({ ...g, enabled: true, active: slug }))
   })
 }
 

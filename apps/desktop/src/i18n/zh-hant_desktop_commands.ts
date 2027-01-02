@@ -49,5 +49,9 @@ export const zhHantDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `此對話在 ${machine} 上執行，但此視窗連線到了別處。沒有重新啟動任何內容。請先切換到 ${machine}，然後再傳送一次。`,
   restartUnknownMachine: (entry: string) =>
-    `Hermes 無法判斷此對話在哪裡執行，因此沒有重新啟動任何內容。請切換到它執行的位置，然後在那裡的選單中選擇「${entry}」。`
+    `Hermes 無法判斷此對話在哪裡執行，因此沒有重新啟動任何內容。請切換到它執行的位置，然後在那裡的選單中選擇「${entry}」。`,
+  petHidden: '寵物已隱藏',
+  petOn: (name: string) => (name ? `寵物已開啟（${name}）` : '寵物已開啟'),
+  petOut: (name: string) => `寵物：${name} 出來了`,
+  petUnknown: (slug: string) => `沒有名為「${slug}」的寵物。用 /pet list 查看可用的寵物。`
 }

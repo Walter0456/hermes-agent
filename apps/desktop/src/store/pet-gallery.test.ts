@@ -7,10 +7,12 @@ import {
   $petGalleryError,
   $petGalleryStatus,
   adoptPet,
+  findKnownGalleryPet,
   type GatewayRequest,
   loadPetGallery,
   removePet,
   resetPetGallery,
+  setPetEnabled,
   setPetScale
 } from './pet-gallery'
 import { $petGenError, generateDrafts, resetPetGen } from './pet-generate'
@@ -375,5 +377,100 @@ describe('pet RPCs stay with the agent they started for (HADESK-675)', () => {
     resetPetGen()
     $connectionsRegistry.set(null)
     setConnection(null)
+  })
+})
+
+describe('pet commands on a cold gallery (/pet off, toggle, <slug>)', () => {
+  const calls: Array<[string, Record<string, unknown>]> = []
+
+  const request = (async (method: string, params: Record<string, unknown> = {}) => {
+    calls.push([method, params])
+
+    if (method === 'pet.gallery') {
+      return { enabled: false, active: '', pets: [{ slug: 'boba', displayName: 'Boba', installed: true }] }
+    }
+
+    if (method === 'pet.info.meta' || method === 'pet.info') {
+      return { enabled: true, slug: 'boba', displayName: 'Boba' }
+    }
+
+    return { ok: true }
+  }) as unknown as GatewayRequest
+
+  beforeEach(() => {
+    calls.length = 0
+    resetPetGallery()
+    setPetInfo({ enabled: false })
+    setConnection({ mode: 'local' } as never)
+    $activeGatewayProfile.set('default')
+  })
+
+  afterEach(() => {
+    resetPetGallery()
+    setPetInfo({ enabled: false })
+    $newChatProfile.set(null)
+    $newChatRoute.set(null)
+    setConnection(null)
+  })
+
+  it('disables a pet that pet.info reports on, with no picker gallery loaded', async () => {
+    setPetInfo({ enabled: true, slug: 'boba', displayName: 'Boba' })
+    const seen: string[] = []
+    const hide = (async (method: string) => {
+      seen.push(method)
+
+      // After the disable, the gateway's metadata reports the pet off.
+      return method === 'pet.disable' ? { ok: true } : { enabled: false }
+    }) as unknown as GatewayRequest
+
+    await expect(setPetEnabled(hide, false, { fallback: 'hide failed', noneAvailable: 'none' })).resolves.toBe(true)
+
+    expect(seen).toEqual(['pet.disable', 'pet.info.meta'])
+    expect($petInfo.get().enabled).toBe(false)
+  })
+
+  it('enables from the localOnly gallery and activates the first installed pet', async () => {
+    await expect(setPetEnabled(request, true, { fallback: 'show failed', noneAvailable: 'none' })).resolves.toBe(true)
+
+    expect(calls[0][0]).toBe('pet.gallery')
+    expect(calls[0][1]).toEqual(expect.objectContaining({ localOnly: true }))
+    expect(calls.map(([m]) => m)).toContain('pet.select')
+  })
+
+  it('a cold /pet notapet lookup leaves the picker able to load the full catalog', async () => {
+    // 1. /pet notapet: the lookup answers from a localOnly read and caches nothing.
+    await expect(findKnownGalleryPet(request, 'notapet', 'lookup failed')).resolves.toBeNull()
+    expect($petGallery.get()).toBeNull()
+    expect($petGalleryStatus.get()).toBe('idle')
+
+    // 2. Opening /pet list afterwards must still fetch the full catalog (the picker
+    //    only skips its manifest fetch for a ready gallery).
+    calls.length = 0
+    await loadPetGallery(request)
+
+    expect(calls.filter(([m]) => m === 'pet.gallery')).toHaveLength(2)
+    expect($petGallery.get()).not.toBeNull()
+  })
+
+  it('drops a slug lookup that lands after the focused chat moved to another agent', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>(resolve => (release = resolve))
+
+    const late = (async (method: string) => {
+      if (method === 'pet.gallery') {
+        await gate
+
+        return { enabled: false, active: '', pets: [{ slug: 'boba', displayName: 'Boba', installed: true }] }
+      }
+
+      return {}
+    }) as unknown as GatewayRequest
+
+    const lookup = findKnownGalleryPet(late, 'boba', 'lookup failed')
+    pinNewChatProfile('bravo')
+    release()
+
+    await expect(lookup).resolves.toBeNull()
+    expect($petGalleryError.get()).toBeNull()
   })
 })

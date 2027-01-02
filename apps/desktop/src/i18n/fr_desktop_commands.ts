@@ -54,5 +54,9 @@ export const frDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `Cette discussion s’exécute sur ${machine}, mais cette fenêtre est connectée ailleurs. Rien n’a été redémarré. Passez d’abord à ${machine}, puis renvoyez ce message.`,
   restartUnknownMachine: (entry: string) =>
-    `Hermes ne peut pas déterminer où s’exécute cette discussion, donc rien n’a été redémarré. Passez là où elle s’exécute, puis choisissez « ${entry} » dans le menu correspondant.`
+    `Hermes ne peut pas déterminer où s’exécute cette discussion, donc rien n’a été redémarré. Passez là où elle s’exécute, puis choisissez « ${entry} » dans le menu correspondant.`,
+  petHidden: 'Animal masqué',
+  petOn: (name: string) => (name ? `animal activé (${name})` : 'animal activé'),
+  petOut: (name: string) => `animal : ${name} est de sortie`,
+  petUnknown: (slug: string) => `Animal inconnu « ${slug} ». Utilisez /pet list pour voir ceux disponibles.`
 }

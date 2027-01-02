@@ -55,5 +55,9 @@ export const esDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `Este chat se ejecuta en ${machine}, pero esta ventana está conectada a otro lugar. No se ha reiniciado nada. Cambia primero a ${machine} y vuelve a enviarlo.`,
   restartUnknownMachine: (entry: string) =>
-    `Hermes no puede saber dónde se ejecuta este chat, así que no se ha reiniciado nada. Cambia al lugar donde se ejecuta y elige «${entry}» en su menú.`
+    `Hermes no puede saber dónde se ejecuta este chat, así que no se ha reiniciado nada. Cambia al lugar donde se ejecuta y elige «${entry}» en su menú.`,
+  petHidden: 'Mascota oculta',
+  petOn: (name: string) => (name ? `mascota activada (${name})` : 'mascota activada'),
+  petOut: (name: string) => `mascota: ${name} está fuera`,
+  petUnknown: (slug: string) => `No existe la mascota «${slug}». Usa /pet list para ver las disponibles.`
 }

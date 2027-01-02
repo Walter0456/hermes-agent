@@ -6,6 +6,8 @@ import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { openCommandPalette } from '@/store/command-palette'
 import { serverOwnsComposerQueue } from '@/store/composer-queue'
 import { $displayTimestamps, setDisplayTimestampsWindowOverride } from '@/store/display-timestamps'
+import { $petInfo, petProfile } from '@/store/pet'
+import { $petGallery, $petGalleryError, adoptPet, findKnownGalleryPet, setPetEnabled } from '@/store/pet-gallery'
 import { runExportProfileFlow, runImportProfileFlow } from '@/store/profile-share'
 import { $connection } from '@/store/session'
 import type { SessionOwnerScope } from '@/store/session-request-router'
@@ -577,4 +579,81 @@ export function desktopReadCommandHandlers<C extends { arg: string }>(env: Deskt
       return out?.render(copy().backupUsage)
     }
   }
+}
+
+// `/pet` is client-local — the gateway marks it cli_only and refuses `slash.exec`. The
+// action handler answers hatch / list / scale; off, toggle and <slug> drive the pet
+// RPCs here instead of dead-ending at the gateway.
+const petCopy = () => runtimeTranslations().settings.appearance.pet
+
+/** Render only while `owner` is still the focused chat: a reply for another agent must not paint it. */
+const ownRender =
+  (owner: string, render: (text: string) => void) =>
+  (text: string): void => {
+    if (petProfile() === owner) {
+      render(text)
+    }
+  }
+
+async function runPetOff(requestGateway: GatewayRequest, render: (text: string) => void): Promise<void> {
+  const t = copy()
+  const pet = petCopy()
+  const done = ownRender(petProfile(), render)
+  const ok = await setPetEnabled(requestGateway, false, { fallback: pet.turnOffFailed, noneAvailable: pet.noneAvailable })
+
+  done(ok ? t.petHidden : $petGalleryError.get() || pet.turnOffFailed)
+}
+
+async function runPetToggle(requestGateway: GatewayRequest, render: (text: string) => void): Promise<void> {
+  const t = copy()
+  const pet = petCopy()
+  const done = ownRender(petProfile(), render)
+  const next = !($petGallery.get()?.enabled ?? $petInfo.get().enabled)
+  const fallback = next ? pet.turnOnFailed : pet.turnOffFailed
+  const ok = await setPetEnabled(requestGateway, next, { fallback, noneAvailable: pet.noneAvailable })
+
+  if (!ok) {
+    return done($petGalleryError.get() || fallback)
+  }
+
+  const name = $petInfo.get().displayName || $petGallery.get()?.active || $petInfo.get().slug || ''
+
+  done(next ? t.petOn(name) : t.petHidden)
+}
+
+async function runPetSlug(
+  requestGateway: GatewayRequest,
+  slug: string,
+  render: (text: string) => void
+): Promise<void> {
+  const t = copy()
+  const pet = petCopy()
+  const done = ownRender(petProfile(), render)
+  const match = await findKnownGalleryPet(requestGateway, slug, pet.adoptFailed(slug))
+
+  if (!match) {
+    return done($petGalleryError.get() || t.petUnknown(slug))
+  }
+
+  const ok = await adoptPet(requestGateway, match.slug, pet.adoptFailed(match.slug))
+
+  done(ok ? t.petOut(match.displayName || match.slug) : $petGalleryError.get() || pet.adoptFailed(match.slug))
+}
+
+const PET_TOGGLES: Record<string, (request: GatewayRequest, render: (text: string) => void) => Promise<void>> = {
+  '': runPetToggle,
+  off: runPetOff,
+  toggle: runPetToggle
+}
+
+/** `/pet off`, `/pet`, `/pet toggle` and `/pet <slug>`, answered without the gateway. */
+export function runPetCommand(
+  requestGateway: GatewayRequest,
+  arg: string,
+  render: (text: string) => void
+): Promise<void> {
+  const [word = ''] = arg.trim().split(/\s+/)
+  const toggle = PET_TOGGLES[word.toLowerCase()]
+
+  return toggle ? toggle(requestGateway, render) : runPetSlug(requestGateway, word, render)
 }

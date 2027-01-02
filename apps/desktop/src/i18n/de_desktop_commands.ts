@@ -53,5 +53,9 @@ export const deDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `Dieser Chat läuft auf ${machine}, dieses Fenster ist aber woanders verbunden. Es wurde nichts neu gestartet. Wechsle zuerst zu ${machine} und sende das dann noch einmal.`,
   restartUnknownMachine: (entry: string) =>
-    `Hermes kann nicht feststellen, wo dieser Chat läuft. Deshalb wurde nichts neu gestartet. Wechsle dorthin, wo er läuft, und wähle dort im Menü „${entry}“.`
+    `Hermes kann nicht feststellen, wo dieser Chat läuft. Deshalb wurde nichts neu gestartet. Wechsle dorthin, wo er läuft, und wähle dort im Menü „${entry}“.`,
+  petHidden: 'Haustier ausgeblendet',
+  petOn: (name: string) => (name ? `Haustier an (${name})` : 'Haustier an'),
+  petOut: (name: string) => `Haustier: ${name} ist draußen`,
+  petUnknown: (slug: string) => `Unbekanntes Haustier „${slug}“. Sieh mit /pet list nach, was es gibt.`
 }

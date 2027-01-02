@@ -52,5 +52,9 @@ export const enDesktopCommands: DesktopCommandNotices = {
   restartOtherMachine: machine =>
     `This chat runs on ${machine}, but this window is connected elsewhere. Nothing was restarted. Switch to ${machine} first, then send this again.`,
   restartUnknownMachine: entry =>
-    `Hermes cannot tell where this chat runs, so nothing was restarted. Switch to where it runs, then choose “${entry}” in the menu there.`
+    `Hermes cannot tell where this chat runs, so nothing was restarted. Switch to where it runs, then choose “${entry}” in the menu there.`,
+  petHidden: 'pet hidden',
+  petOn: name => (name ? `pet on (${name})` : 'pet on'),
+  petOut: name => `pet: ${name} is out`,
+  petUnknown: slug => `Unknown pet "${slug}". Use /pet list to see available pets.`
 }

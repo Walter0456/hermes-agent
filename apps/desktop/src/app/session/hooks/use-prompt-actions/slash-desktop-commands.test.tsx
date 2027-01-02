@@ -707,6 +707,134 @@ describe('folded command names', () => {
   })
 })
 
+describe('/pet off, toggle and <slug> run locally', () => {
+  const FOLDED_CATALOG = {
+    canon: { '/pet': '/pet' },
+    commands: {},
+    retired: { '/hatch': '`/hatch` is now `/pet hatch`.' }
+  }
+
+  const reset = async () => {
+    const { resetPetGallery } = await import('@/store/pet-gallery')
+    const { $petInfo } = await import('@/store/pet')
+    resetPetGallery()
+    $petInfo.set({ enabled: false })
+  }
+
+  beforeEach(async () => {
+    await reset()
+    rememberDesktopCommandsCatalog(FOLDED_CATALOG, RUNTIME_SESSION_ID)
+  })
+
+  afterEach(async () => {
+    rememberDesktopCommandsCatalog(undefined)
+    await reset()
+  })
+
+  it('hides the pet on /pet off without reaching slash.exec', async () => {
+    const { $petInfo, setPetInfo } = await import('@/store/pet')
+    setPetInfo({ enabled: true, slug: 'boba', displayName: 'Boba' })
+
+    const requestGateway = gateway(method => {
+      if (method === 'pet.disable') {
+        return { ok: true }
+      }
+
+      if (method === 'pet.info.meta' || method === 'pet.info') {
+        return { enabled: false }
+      }
+
+      return undefined
+    })
+    const handle = await mount(requestGateway)
+
+    await handle.submitText('/pet off')
+
+    expect(callsOf(requestGateway, 'pet.disable')).toHaveLength(1)
+    expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
+    expect($petInfo.get().enabled).toBe(false)
+    expect(renderedText(handle)).toContain(copy.petHidden)
+  })
+
+  it('toggles on bare /pet and off again on /pet toggle, using the local gallery', async () => {
+    const { $petInfo, setPetInfo } = await import('@/store/pet')
+    setPetInfo({ enabled: false })
+
+    // The gateway's own enabled flag follows the select/disable it answers.
+    let enabled = false
+    const requestGateway = gateway(method => {
+      if (method === 'pet.gallery') {
+        return { enabled, active: 'boba', pets: [{ slug: 'boba', displayName: 'Boba', installed: true }] }
+      }
+
+      if (method === 'pet.select') {
+        enabled = true
+
+        return { ok: true, slug: 'boba', displayName: 'Boba' }
+      }
+
+      if (method === 'pet.disable') {
+        enabled = false
+
+        return { ok: true }
+      }
+
+      if (method === 'pet.info.meta' || method === 'pet.info') {
+        return { enabled, slug: 'boba', displayName: 'Boba', spritesheetBase64: 'x', spritesheetRevision: '1:1' }
+      }
+
+      return undefined
+    })
+    const handle = await mount(requestGateway)
+
+    await handle.submitText('/pet')
+
+    expect(callsOf(requestGateway, 'pet.select')).toEqual([expect.objectContaining({ slug: 'boba' })])
+    expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
+    expect(renderedText(handle)).toContain(copy.petOn('Boba'))
+
+    await handle.submitText('/pet toggle')
+
+    expect(callsOf(requestGateway, 'pet.disable')).toHaveLength(1)
+    expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
+    expect(renderedText(handle)).toContain(copy.petHidden)
+    expect($petInfo.get().enabled).toBe(false)
+  })
+
+  it('adopts a known slug and rejects an unknown one with no pet.select', async () => {
+    const requestGateway = gateway((method, params) => {
+      if (method === 'pet.gallery') {
+        expect(params).toEqual(expect.objectContaining({ localOnly: true }))
+
+        return { enabled: false, active: '', pets: [{ slug: 'boba', displayName: 'Boba', installed: true }] }
+      }
+
+      if (method === 'pet.select') {
+        return { ok: true, slug: 'boba', displayName: 'Boba' }
+      }
+
+      if (method === 'pet.info.meta' || method === 'pet.info') {
+        return { enabled: true, slug: 'boba', displayName: 'Boba', spritesheetBase64: 'x', spritesheetRevision: '1:1' }
+      }
+
+      return undefined
+    })
+    const handle = await mount(requestGateway)
+
+    await handle.submitText('/pet notapet')
+
+    expect(callsOf(requestGateway, 'pet.select')).toEqual([])
+    expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
+    expect(renderedText(handle)).toContain(copy.petUnknown('notapet'))
+
+    await handle.submitText('/pet boba')
+
+    expect(callsOf(requestGateway, 'pet.select')).toEqual([expect.objectContaining({ slug: 'boba' })])
+    expect(callsOf(requestGateway, 'slash.exec')).toEqual([])
+    expect(renderedText(handle)).toContain(copy.petOut('Boba'))
+  })
+})
+
 describe('/backup on the desktop', () => {
   // The registry's desktop slice of /backup; slash.exec refuses the family (cli_only).
   const offered = resolveDesktopCommand('/backup')?.desktopSubcommands ?? []

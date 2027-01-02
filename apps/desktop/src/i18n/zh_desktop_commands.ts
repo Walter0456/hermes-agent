@@ -48,5 +48,9 @@ export const zhDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `此对话运行在 ${machine} 上，但此窗口连接到了别处。没有重启任何内容。请先切换到 ${machine}，然后再次发送。`,
   restartUnknownMachine: (entry: string) =>
-    `Hermes 无法确定此对话在哪里运行，因此没有重启任何内容。请切换到它运行的位置，然后在那里的菜单中选择“${entry}”。`
+    `Hermes 无法确定此对话在哪里运行，因此没有重启任何内容。请切换到它运行的位置，然后在那里的菜单中选择“${entry}”。`,
+  petHidden: '宠物已隐藏',
+  petOn: (name: string) => (name ? `宠物已开启（${name}）` : '宠物已开启'),
+  petOut: (name: string) => `宠物：${name} 出来了`,
+  petUnknown: (slug: string) => `没有名为“${slug}”的宠物。用 /pet list 查看可用的宠物。`
 }

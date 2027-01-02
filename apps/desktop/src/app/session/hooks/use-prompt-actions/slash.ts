@@ -93,7 +93,7 @@ import { remoteBrowserManageRefusal } from './browser-manage-refusal'
 import { adoptPreparedSubmission, preparedSubmissionKey } from './prepared-submissions'
 import { queueKickoffIfSessionBusy } from './queue-if-busy'
 import { resolveTargetSessionId } from './resolve-target-session'
-import { desktopReadCommandHandlers } from './slash-desktop-commands'
+import { desktopReadCommandHandlers, runPetCommand } from './slash-desktop-commands'
 import { createSlashMessage, type SlashAttachmentSync } from './slash-message'
 import { sessionCommandHandlers } from './slash-session-commands'
 import { stopInterruptParams } from './stop-turn'
@@ -623,6 +623,21 @@ export function useSlashCommand(deps: SlashCommandDeps) {
 
         const { render: renderSlashOutput, sessionId, storedSessionId } = resolved
 
+        // `/pet` is client-local (the gateway marks it cli_only and refuses it as
+        // `slash.exec`): hatch / list / scale are answered by the action handler above,
+        // and off / toggle / <slug> run the pet RPCs here instead of failing at the gateway.
+        if (name === 'pet') {
+          return runPetCommand(requestGateway, arg, renderSlashOutput)
+        }
+
+        // `/goal` output is mirrored into the goal store at both exec sites below; one
+        // helper keeps the dispatcher's branch count under the health cap.
+        const mirrorGoal = (text?: string) => {
+          if (name === 'goal' && text) {
+            applyGoalStatusText(sessionId, text)
+          }
+        }
+
         // Resolve the INVOCATION, not just the name: a command the desktop owns
         // for its management surface can still delegate individual subcommands
         // to the backend (`/skills pending` — see desktopSubcommandAllowlist).
@@ -656,9 +671,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
             // while the stale "Goal paused" card kept showing until the chat
             // was reopened (#80348). Mirror the output into the store exactly
             // like the plain-output path does.
-            if (name === 'goal' && dispatch.output) {
-              applyGoalStatusText(sessionId, dispatch.output)
-            }
+            mirrorGoal(dispatch.output)
 
             renderSlashOutput(dispatch.output ?? '(no output)', dispatch.segments)
 
@@ -684,9 +697,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
               // `status.update kind:"goal"` after that turn's post-turn judge
               // runs. Seed the goal store from the notice so the indicator shows
               // the active goal right away instead of after the first turn.
-              if (name === 'goal') {
-                applyGoalStatusText(sessionId, dispatch.notice.trim())
-              }
+              mirrorGoal(dispatch.notice.trim())
             }
           }
 
@@ -814,9 +825,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
           // ("⊙ Goal (active, 3/20 turns): …", "⏸ Goal paused: …", "✓ Goal
           // cleared." …). Mirror it into the goal store so the composer
           // indicator tracks pause/resume/clear immediately.
-          if (name === 'goal' && output?.output) {
-            applyGoalStatusText(sessionId, output.output)
-          }
+          mirrorGoal(output?.output)
 
           renderSlashOutput(output?.warning ? `warning: ${output.warning}\n${body}` : body)
 

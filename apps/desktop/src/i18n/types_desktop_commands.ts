@@ -47,4 +47,12 @@ export interface DesktopCommandNotices {
   restartOtherMachine: (machine: string) => string
   /** Takes the menu entry's own label. */
   restartUnknownMachine: (entry: string) => string
+  /** `/pet off` answered locally: the mascot is hidden. */
+  petHidden: string
+  /** `/pet` / `/pet toggle` turned the pet on; `name` is empty when unknown. */
+  petOn: (name: string) => string
+  /** `/pet <slug>` adopted a pet — the CLI's "/pet is out" line. */
+  petOut: (name: string) => string
+  /** `/pet <slug>` named a pet the gallery does not have. */
+  petUnknown: (slug: string) => string
 }

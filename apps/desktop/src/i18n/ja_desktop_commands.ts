@@ -53,5 +53,9 @@ export const jaDesktopCommands = {
   restartOtherMachine: (machine: string) =>
     `このチャットは ${machine} で動いていますが、このウィンドウは別の接続先につながっています。何も再起動していません。先に ${machine} に切り替えてから、もう一度送信してください。`,
   restartUnknownMachine: (entry: string) =>
-    `このチャットがどこで動いているか分からないため、何も再起動していません。動いている接続先に切り替えて、そのメニューから「${entry}」を選んでください。`
+    `このチャットがどこで動いているか分からないため、何も再起動していません。動いている接続先に切り替えて、そのメニューから「${entry}」を選んでください。`,
+  petHidden: 'ペットを隠しました',
+  petOn: (name: string) => (name ? `ペットをオンにしました（${name}）` : 'ペットをオンにしました'),
+  petOut: (name: string) => `ペット: ${name} を表示しました`,
+  petUnknown: (slug: string) => `「${slug}」というペットはいません。/pet list で一覧を表示できます。`
 }
